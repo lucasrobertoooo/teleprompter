@@ -51,6 +51,11 @@ a{color:#64a8ff}
 .item .p{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .item .m{color:var(--muted);font-size:12px;margin-top:4px}
 .item .play{border-radius:0;background:var(--panel2);width:64px;font-size:22px}
+.item .chk{width:56px;display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--muted)}
+.item.sel{border-color:var(--accent);background:#2a1514}.item.sel .chk{color:var(--accent)}
+#selBar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;gap:8px;align-items:center;padding:10px calc(var(--sr) + 12px) calc(var(--sb) + 10px) calc(var(--sl) + 12px);background:var(--panel);border-top:1px solid var(--line)}
+#selBar.on{display:flex}#selBar .n{flex:1;font-size:14px;color:var(--muted)}
+#list.selecting .scroll{padding-bottom:calc(var(--sb) + 90px)}
 .item .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-right:6px;vertical-align:middle}
 .empty{text-align:center;color:var(--muted);padding:60px 20px}
 .pill{font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px;white-space:nowrap;min-height:0}
@@ -171,6 +176,7 @@ a{color:#64a8ff}
   <div class="hdr">
     <h1>Roteiros</h1>
     <button class="pill" id="syncPill">…</button>
+    <button id="btnSel">Selecionar</button>
     <button id="btnMenu" aria-label="Menu">⋯</button>
   </div>
   <div class="scroll">
@@ -181,6 +187,7 @@ a{color:#64a8ff}
     </div>
     <div id="items"></div>
   </div>
+  <div id="selBar"><button id="selAll">Todos</button><span class="n" id="selN">0 selecionados</span><button id="selCancel">Cancelar</button><button class="primary" id="selDel">Excluir</button></div>
   <input id="fileInput" type="file" accept=".txt,.md,.markdown,.text,.docx,.rtf,text/plain" multiple hidden>
 </section>
 
@@ -568,17 +575,46 @@ function renderList() {
   if (!arr.length) { box.innerHTML = `<div class="empty">${q ? 'Nada encontrado.' : 'Nenhum roteiro ainda.<br>Toque em <b>+ Novo</b> ou <b>Importar</b>.'}</div>`; return; }
   box.innerHTML = arr.map(d => {
     const w = wordCount(d.body);
-    return `<div class="item" data-id="${d.id}">
+    return `<div class="item${SEL && SEL.has(d.id) ? ' sel' : ''}" data-id="${d.id}">
       <div class="main" data-act="edit"><div class="t">${entries[d.id] && entries[d.id].dirty ? '<span class="dot" title="Ainda não enviado"></span>' : ''}${esc(d.title || 'Sem título')}</div>
       <div class="p">${esc((d.body || '').replace(/\s+/g, ' ').slice(0, 120)) || '&nbsp;'}</div>
       <div class="m">${w} palavras · ~${fmtTime(w / 150 * 60)} · ${d.updated ? new Date(d.updated).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</div></div>
-      <button class="play" data-act="play" aria-label="Ler">▶</button></div>`;
+      ${SEL ? `<div class="chk">${SEL.has(d.id) ? '●' : '○'}</div>` : '<button class="play" data-act="play" aria-label="Ler">▶</button>'}</div>`;
   }).join('');
 }
+/* ---------- selecionar vários e excluir ---------- */
+let SEL = null;
+function setSel(on) {
+  SEL = on ? new Set() : null;
+  $('#list').classList.toggle('selecting', on); $('#selBar').classList.toggle('on', on);
+  $('#btnSel').textContent = on ? 'Concluir' : 'Selecionar';
+  updSel(); renderList();
+}
+function updSel() { if (SEL) $('#selN').textContent = SEL.size + (SEL.size === 1 ? ' selecionado' : ' selecionados'); }
+$('#btnSel').onclick = () => setSel(!SEL);
+$('#selCancel').onclick = () => setSel(false);
+$('#selAll').onclick = () => {
+  const vis = [...document.querySelectorAll('#items .item')].map(x => x.dataset.id);
+  const all = vis.every(id => SEL.has(id));
+  vis.forEach(id => all ? SEL.delete(id) : SEL.add(id)); updSel(); renderList();
+};
+$('#selDel').onclick = () => {
+  const n = SEL.size; if (!n) return toast('Toque nos roteiros para selecionar.');
+  if (!confirm(`Excluir ${n} roteiro${n > 1 ? 's' : ''} em todos os aparelhos?`)) return;
+  for (const id of SEL) {
+    const e = entries[id];
+    if (e && e.sha) dels.push({ id, sha: e.sha });
+    delete entries[id]; delete docs[id]; clearTimeout(pushTimers[id]);
+  }
+  persist(); syncAll(); setSel(false);
+  toast(n + (n > 1 ? ' roteiros excluídos' : ' roteiro excluído'));
+};
 const wordCount = s => (String(s || '').replace(/\[[^\]]*\]/g, '').match(/\S+/g) || []).length;
 $('#items').onclick = e => {
-  const act = e.target.closest('[data-act]'), it = e.target.closest('.item'); if (!act || !it) return;
-  const id = it.dataset.id; if (docs[id].broken) return toast('Este roteiro não pôde ser aberto com a senha atual.');
+  const act = e.target.closest('[data-act]'), it = e.target.closest('.item'); if (!it || (!act && !SEL)) return;
+  const id = it.dataset.id;
+  if (SEL) { SEL.has(id) ? SEL.delete(id) : SEL.add(id); updSel(); return renderList(); }
+  if (docs[id].broken) return toast('Este roteiro não pôde ser aberto com a senha atual.');
   act.dataset.act === 'play' ? openPrompter(id) : openEditor(id);
 };
 $('#search').oninput = renderList;
