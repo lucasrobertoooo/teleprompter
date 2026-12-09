@@ -56,6 +56,7 @@ a{color:#64a8ff}
 #selBar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;gap:8px;align-items:center;padding:10px calc(var(--sr) + 12px) calc(var(--sb) + 10px) calc(var(--sl) + 12px);background:var(--panel);border-top:1px solid var(--line)}
 #selBar.on{display:flex}#selBar .n{flex:1;font-size:14px;color:var(--muted)}
 #list.selecting .scroll{padding-bottom:calc(var(--sb) + 90px)}
+#list.selecting #items{user-select:none;-webkit-user-select:none}
 .item .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--warn);margin-right:6px;vertical-align:middle}
 .empty{text-align:center;color:var(--muted);padding:60px 20px}
 .pill{font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:4px 10px;white-space:nowrap;min-height:0}
@@ -583,9 +584,9 @@ function renderList() {
   }).join('');
 }
 /* ---------- selecionar vários e excluir ---------- */
-let SEL = null;
+let SEL = null, SEL_ANCHOR = null;
 function setSel(on) {
-  SEL = on ? new Set() : null;
+  SEL = on ? new Set() : null; SEL_ANCHOR = null;
   $('#list').classList.toggle('selecting', on); $('#selBar').classList.toggle('on', on);
   $('#btnSel').textContent = on ? 'Concluir' : 'Selecionar';
   updSel(); renderList();
@@ -613,7 +614,16 @@ const wordCount = s => (String(s || '').replace(/\[[^\]]*\]/g, '').match(/\S+/g)
 $('#items').onclick = e => {
   const act = e.target.closest('[data-act]'), it = e.target.closest('.item'); if (!it || (!act && !SEL)) return;
   const id = it.dataset.id;
-  if (SEL) { SEL.has(id) ? SEL.delete(id) : SEL.add(id); updSel(); return renderList(); }
+  // Shift/Cmd/Ctrl-clique fora do modo de seleção já entra nele
+  if (!SEL && (e.shiftKey || e.metaKey || e.ctrlKey)) { setSel(true); SEL.add(id); SEL_ANCHOR = id; updSel(); return renderList(); }
+  if (SEL) {
+    const vis = [...document.querySelectorAll('#items .item')].map(x => x.dataset.id);
+    if (e.shiftKey && SEL_ANCHOR && vis.includes(SEL_ANCHOR)) { // marca o intervalo inteiro
+      const [a, b] = [vis.indexOf(SEL_ANCHOR), vis.indexOf(id)].sort((x, y) => x - y);
+      vis.slice(a, b + 1).forEach(x => SEL.add(x));
+    } else { SEL.has(id) ? SEL.delete(id) : SEL.add(id); SEL_ANCHOR = id; }
+    updSel(); return renderList();
+  }
   if (docs[id].broken) return toast('Este roteiro não pôde ser aberto com a senha atual.');
   act.dataset.act === 'play' ? openPrompter(id) : openEditor(id);
 };
