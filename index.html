@@ -1092,7 +1092,10 @@ function onSpoken(txt) {
   V.miss = 0; V.matched = performance.now();
   if (best + 1 === V.cur) return;
   V.cur = best + 1; markSaid();
-  const el = wordSpan(best); // a linha que você está falando fica NA linha de leitura; a próxima logo abaixo
+  let el = wordSpan(best); // a linha que você está falando fica NA linha de leitura
+  const nx = wordSpan(best + 1);
+  // terminou a linha (ou vem [pausa], linha em branco, seção): já traz a próxima fala para a linha de leitura
+  if (el && nx && nx.offsetTop > el.offsetTop + S.fontSize * 0.5) el = nx;
   if (el) V.target = Math.min(P.max, Math.max(0, el.offsetTop - S.guide * stage.clientHeight));
 }
 /* Same engine as the version confirmed working on iPhone: one continuous recognizer,
