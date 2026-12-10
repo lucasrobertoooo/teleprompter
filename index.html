@@ -111,7 +111,7 @@ a{color:#64a8ff}
 #prompter.voice #pPrev,#prompter.voice #pNext{display:inline-block}
 #vdot{display:none;color:var(--ok);font-size:12px;font-weight:700;white-space:nowrap}
 #prompter.listening #vdot{display:inline}
-#ptext .w.said{opacity:.4}
+#ptext .w.said{opacity:.55}
 #pbottom .big{background:var(--accent);min-width:58px;font-size:22px}
 #ptitle{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #ptime{font-size:12px;color:#ccc;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -805,7 +805,7 @@ function applyFocus() {
     const h = stage.clientHeight || innerHeight, line = S.fontSize * S.lineHeight;
     const top = S.guide * h, a = `rgba(0,0,0,${lvl})`;
     const p = v => Math.max(0, Math.min(h, v)).toFixed(0) + 'px';
-    m = `linear-gradient(to bottom, ${a} 0px, ${a} ${p(top - line * 0.9)}, #000 ${p(top - line * 0.15)}, #000 ${p(top + line * 1.9)}, ${a} ${p(top + line * 2.9)}, ${a} 100%)`;
+    m = `linear-gradient(to bottom, ${a} 0px, ${a} ${p(top - line * 1.9)}, #000 ${p(top - line * 1.05)}, #000 ${p(top + line * 1.9)}, ${a} ${p(top + line * 2.9)}, ${a} 100%)`;
   }
   stage.style.webkitMaskImage = stage.style.maskImage = m;
 }
@@ -828,10 +828,10 @@ function loop(t) {
   if (!P.drag && S.voice) {
     P.elapsed += dt;
     const now = performance.now();
-    if (S.voiceCreep && now - V.heard < 1600 && now - V.matched > 2500) {
+    if (S.voiceCreep && now - V.heard < 1600 && now - V.matched > 3000) {
       // talking but off-script (explaining in your own words): keep the text flowing gently
       V.target = null;
-      P.y = Math.min(P.max, P.y + pxPerSec() * 0.8 * dt);
+      P.y = Math.min(P.max, P.y + pxPerSec() * 0.6 * dt);
       if (now - V.synced > 600) { V.synced = now; voiceSyncFromPosition(); }
     } else if (V.target != null) P.y += (V.target - P.y) * Math.min(1, dt * 4);
   } else if (!P.drag) {
@@ -1043,7 +1043,7 @@ function similar(a, b) {
 }
 function wordSpan(i) { return ptext.querySelector(`.w[data-i="${i}"]`); }
 function markSaid() {
-  const to = V.cur;
+  const to = Math.max(0, V.cur - 4); // só apaga o que ficou uns 4 palavras para trás: o reconhecimento às vezes corre na frente
   if (to > V.marked) for (let i = V.marked; i < to; i++) { const el = wordSpan(i); el && el.classList.add('said'); }
   else ptext.querySelectorAll('.w.said').forEach(el => { if (+el.dataset.i >= to) el.classList.remove('said'); });
   V.marked = to;
@@ -1092,7 +1092,7 @@ function onSpoken(txt) {
   V.miss = 0; V.matched = performance.now();
   if (best + 1 === V.cur) return;
   V.cur = best + 1; markSaid();
-  const el = wordSpan(best + 1) || wordSpan(best);
+  const el = wordSpan(best); // a linha que você está falando fica NA linha de leitura; a próxima logo abaixo
   if (el) V.target = Math.min(P.max, Math.max(0, el.offsetTop - S.guide * stage.clientHeight));
 }
 /* Same engine as the version confirmed working on iPhone: one continuous recognizer,
